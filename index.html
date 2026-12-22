@@ -377,6 +377,7 @@
   </div>
 
   <!-- Order Details Popup -->
+  <!-- Order Details Popup -->
   <div id="order-modal">
     <div class="modal-content">
       <h3>Order Details Bharein</h3>
@@ -384,10 +385,203 @@
         <img id="selected-product-img" src="" alt="Selected Product">
         <div class="selected-info-text" id="selected-product-info"></div>
       </div>
-      <label>Aapka Naam *</label>
-      <input type="text" id="cust-name" placeholder="Apna naam likhein">
-      <label>Mobile Number *</label>
-      <input type="tel" id="cust-phone" placeholder="10 digit number">
-      <label>Quantity (Kitne chahiye?)</label>
-      <input type="number" id="cust-qty" value="1" min="1">
-      <label>Delivery Address *</label>
+      <div>
+        <label>Aapka Naam *</label>
+        <input type="text" id="cust-name" placeholder="Apna naam likhein">
+      </div>
+      <div>
+        <label>Mobile Number *</label>
+        <input type="tel" id="cust-phone" placeholder="10 digit number">
+      </div>
+      <div>
+        <label>Quantity (Kitne chahiye?)</label>
+        <input type="number" id="cust-qty" value="1" min="1">
+      </div>
+      <div>
+        <label>Delivery Address *</label>
+        <textarea id="cust-address" rows="3" placeholder="Apna poora pata likhein"></textarea>
+      </div>
+      <div style="margin-top: 15px; display: flex; gap: 10px;">
+        <button id="send-whatsapp-btn" class="buy-btn" style="flex:1;">WhatsApp Par Order Bhejein</button>
+        <button onclick="closeOrderModal()" class="delete-btn" style="display:inline-block; margin-top:0;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Panel (Naya Product Jodne Ke Liye) -->
+  <div id="admin-panel" style="display:none; max-width:500px; margin:30px auto; padding:20px; background:#fff; border-radius:12px; box-shadow:0 4px 15px rgba(0,0,0,0.1); color:#333;">
+    <h3 style="margin-top:0; color:#0f766e;">+ Naya Product Jodein (Admin)</h3>
+    <div style="margin-bottom:10px;">
+      <label style="display:block; font-weight:bold; margin-bottom:5px;">Product Ka Naam *</label>
+      <input type="text" id="new-prod-name" placeholder="Jaise: Smart Watch" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:6px;">
+    </div>
+    <div style="margin-bottom:10px;">
+      <label style="display:block; font-weight:bold; margin-bottom:5px;">Price (₹) *</label>
+      <input type="number" id="new-prod-price" placeholder="Jaise: 499" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:6px;">
+    </div>
+    <div style="margin-bottom:15px;">
+      <label style="display:block; font-weight:bold; margin-bottom:5px;">Product Photo *</label>
+      <input type="file" id="new-prod-file" accept="image/*" style="width:100%;">
+    </div>
+    <button id="add-prod-btn" class="buy-btn" style="width:100%;">Product Live Karein</button>
+    <p id="upload-status" style="margin-top:10px; font-weight:bold; color:#0f766e;"></p>
+  </div>
+
+  <!-- Chhupa Hua Admin Login Button -->
+  <div style="text-align:center; margin:40px 0 20px;">
+    <button onclick="enableAdmin()" style="background:transparent; border:1px solid rgba(255,255,255,0.4); color:rgba(255,255,255,0.7); padding:6px 14px; border-radius:6px; cursor:pointer; font-size:12px;">Admin Login</button>
+  </div>
+
+  <!-- Supabase Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // 1. Apni Details Yahan Bharein
+  const SUPABASE_URL = "https://jaybdrsyjbnumusyuuri.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_5m_tM_uu0vDB7t5k7ogoNQ_EYK5Yjz4";
+  const SELLER_WHATSAPP = "918080227647"; // Apna 10 digit WhatsApp number 91 ke saath likhein
+
+  // Supabase Client Initialize Karein
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let currentOrder = {};
+
+    // Admin Mode Chalu Karna
+    function enableAdmin() {
+      const pass = prompt("Admin Password daalein:");
+      if (pass === "1234") { // Aap is password ko badal sakte hain
+        document.body.classList.add("admin-mode");
+        document.getElementById("admin-panel").style.display = "block";
+        alert("Admin Mode Chalu Ho Gaya!");
+      } else if (pass !== null) {
+        alert("Galat Password!");
+      }
+    }
+
+    // URL me ?admin=true lagane par bhi admin khulega
+    if (new URLSearchParams(window.location.search).get("admin") === "true") {
+      document.body.classList.add("admin-mode");
+      document.getElementById("admin-panel").style.display = "block";
+    }
+
+    // Product Card Banana
+    function createProductCard(id, name, price, imgUrl) {
+      const container = document.querySelector(".products-container") || document.querySelector(".grid") || document.body;
+      const card = document.createElement("div");
+      card.className = "product-card";
+      card.innerHTML = `
+        <div class="image-box">
+          <img src="${imgUrl}" alt="${name}">
+        </div>
+        <h2 class="product-title">${name}</h2>
+        <p class="product-price">₹${price}</p>
+        <button class="buy-btn" onclick="openOrderModal('${name.replace(/'/g, "\\'")}', '${price}', '${imgUrl}')">Buy Now</button>
+        <button class="delete-btn" onclick="deleteProduct('${id}')">Delete</button>
+      `;
+      container.appendChild(card);
+    }
+
+    // Supabase Se Products Load Karna
+    async function loadProducts() {
+      const { data, error } = await supabaseClient
+        .from("products")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.error("Load error:", error);
+        return;
+      }
+      if (data) {
+        data.forEach(p => createProductCard(p.id, p.name, p.price, p.image_url || p.img));
+      }
+    }
+
+    // Naya Product Upload Aur Save Karna
+    document.getElementById("add-prod-btn").addEventListener("click", async () => {
+      const name = document.getElementById("new-prod-name").value.trim();
+      const price = document.getElementById("new-prod-price").value.trim();
+      const fileInput = document.getElementById("new-prod-file");
+      const status = document.getElementById("upload-status");
+
+      if (!name || !price || !fileInput.files.length) {
+        alert("Kripya naam, price aur photo teeno bharein!");
+        return;
+      }
+
+      status.innerText = "Photo upload ho rahi hai, kripya intezar karein...";
+      const file = fileInput.files[0];
+      const fileName = ${Date.now()}_${file.name.replace(/\s+/g, "_")};
+
+      // Storage bucket 'product-images' me photo upload karein
+      const { data: uploadData, error: uploadError } = await supabaseClient.storage
+        .from("product-images")
+        .upload(fileName, file);
+
+      if (uploadError) {
+        status.innerText = "Photo upload error: " + uploadError.message;
+        return;
+      }
+
+      const { data: urlData } = supabaseClient.storage
+        .from("product-images")
+        .getPublicUrl(fileName);
+
+      const publicUrl = urlData.publicUrl;
+
+      // Database table 'products' me entry save karein
+      const { error: dbError } = await supabaseClient
+        .from("products")
+        .insert([{ name: name, price: Number(price), image_url: publicUrl }]);
+
+      if (dbError) {
+        status.innerText = "Database save error: " + dbError.message;
+        return;
+      }
+
+      status.innerText = "Product successfully live ho gaya!";
+      setTimeout(() => location.reload(), 1000);
+    });
+
+    // Product Delete Karna
+    async function deleteProduct(id) {
+      if (!confirm("Kya aap is product ko hatana chahte hain?")) return;
+      const { error } = await supabaseClient.from("products").delete().eq("id", id);
+      if (error) {
+        alert("Delete error: " + error.message);
+      } else {
+        location.reload();
+      }
+    }
+
+    // Order Popup Kholna / Band Karna
+    window.openOrderModal = function(title, price, imgSrc) {
+      currentOrder = { title, price, imgSrc };
+      document.getElementById("selected-product-img").src = imgSrc;
+      document.getElementById("selected-product-info").innerText = ${title} - ₹${price};
+      document.getElementById("order-modal").style.display = "flex";
+    };
+
+    window.closeOrderModal = function() {
+      document.getElementById("order-modal").style.display = "none";
+    };
+
+    // WhatsApp Par Order Bhejna
+    document.getElementById("send-whatsapp-btn").addEventListener("click", () => {
+      const custName = document.getElementById("cust-name").value.trim();
+      const custPhone = document.getElementById("cust-phone").value.trim();
+      const custQty = document.getElementById("cust-qty").value;
+      const custAddress = document.getElementById("cust-address").value.trim();
+
+      if (!custName || !custPhone || !custAddress) {
+        alert("Kripya apna naam, mobile number aur pata bharein!");
+        return;
+      }
+
+      const msg = *Naya Order*%0AProduct: ${currentOrder.title}%0APrice: ₹${currentOrder.price} x ${custQty}%0ANaam: ${custName}%0AMobile: ${custPhone}%0APata: ${custAddress};
+      window.open(https://wa.me{SELLER_WHATSAPP}?text=${msg}, "_blank");
+    });
+
+    loadProducts();
+  </script>
+</body>
+</html>
